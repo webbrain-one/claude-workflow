@@ -6,9 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { getPlatformHookCommands } from '../../utils/hook-commands.js';
 
 describe('settings.json hooks format', () => {
   it('should generate correct hooks format', () => {
+    const hookCommands = getPlatformHookCommands('linux');
+
     // This is the format that cw init should generate
     const config = {
       version: '1.0',
@@ -27,7 +30,7 @@ describe('settings.json hooks format', () => {
             hooks: [
               {
                 type: 'command',
-                command: '.claude/hooks/skill-activation-prompt.sh',
+                command: hookCommands.skillActivation,
               },
             ],
           },
@@ -38,7 +41,7 @@ describe('settings.json hooks format', () => {
             hooks: [
               {
                 type: 'command',
-                command: '.claude/hooks/post-tool-use-tracker.sh',
+                command: hookCommands.postToolUseTracker,
               },
             ],
           },
@@ -59,6 +62,18 @@ describe('settings.json hooks format', () => {
     expect(postToolUse.matcher).toBe('Edit|Write|MultiEdit');
     expect(postToolUse).toHaveProperty('hooks');
     expect(Array.isArray(postToolUse.hooks)).toBe(true);
+  });
+
+  it('should use platform-specific builtin hook commands', () => {
+    expect(getPlatformHookCommands('linux')).toEqual({
+      skillActivation: '.claude/hooks/skill-activation-prompt.sh',
+      postToolUseTracker: '.claude/hooks/post-tool-use-tracker.sh',
+    });
+
+    expect(getPlatformHookCommands('win32')).toEqual({
+      skillActivation: 'node .claude/hooks/run-hook.cjs skill-activation-prompt.ts',
+      postToolUseTracker: 'node .claude/hooks/run-hook.cjs post-tool-use-tracker.ts',
+    });
   });
 
   it('should NOT use old hooks format', () => {

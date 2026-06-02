@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'fs';
+import { homedir } from 'os';
 import { join } from 'path';
 import { minimatch } from 'minimatch';
 
@@ -100,23 +101,22 @@ function shouldCheckFiles(prompt: string): boolean {
 /**
  * Read edited files from post-tool-use-tracker cache
  */
-function readEditedFiles(sessionId: string): string[] {
+function readEditedFiles(sessionId: string, projectDir: string): string[] {
     try {
-        const cacheDir = join(process.env.HOME || '/root', '.claude', 'tsc-cache', sessionId);
-        const logFile = join(cacheDir, 'edited-files.log');
+        const files: string[] = [];
+        const cacheDirs = getEditedFileCacheDirs(sessionId, projectDir);
 
-        if (!existsSync(logFile)) {
-            return [];
+        for (const cacheDir of cacheDirs) {
+            const logFile = join(cacheDir, 'edited-files.log');
+
+            if (!existsSync(logFile)) {
+                continue;
+            }
+
+            const content = readFileSync(logFile, 'utf-8');
+            const lines = content.trim().split('\n').filter(line => line.length > 0);
+            files.push(...lines.map(parseEditedFileLine).filter(f => f.length > 0));
         }
-
-        const content = readFileSync(logFile, 'utf-8');
-        const lines = content.trim().split('\n').filter(line => line.length > 0);
-
-        // Parse format: timestamp:file_path:repo
-        const files = lines.map(line => {
-            const parts = line.split(':');
-            return parts.length >= 2 ? parts[1] : '';
-        }).filter(f => f.length > 0);
 
         // Remove duplicates
         return Array.from(new Set(files));
@@ -125,16 +125,41 @@ function readEditedFiles(sessionId: string): string[] {
     }
 }
 
+function getEditedFileCacheDirs(sessionId: string, projectDir: string): string[] {
+    const cacheDirs = [join(projectDir, '.claude', 'tsc-cache', sessionId)];
+    const homeDir = process.env.HOME || process.env.USERPROFILE || homedir();
+
+    if (homeDir) {
+        cacheDirs.push(join(homeDir, '.claude', 'tsc-cache', sessionId));
+    }
+
+    return Array.from(new Set(cacheDirs));
+}
+
+function parseEditedFileLine(line: string): string {
+    if (line.includes('\t')) {
+        const [, filePath = ''] = line.split('\t');
+        return filePath;
+    }
+
+    // Legacy format: timestamp:file_path:repo. Use first/last colon so Windows drive letters survive.
+    const firstColon = line.indexOf(':');
+    const lastColon = line.lastIndexOf(':');
+    if (firstColon === -1 || lastColon <= firstColon) {
+        return '';
+    }
+
+    return line.slice(firstColon + 1, lastColon);
+}
+
 /**
  * Match file path against glob patterns
  */
 function matchPathPatterns(filePath: string, patterns: string[], projectDir: string): boolean {
     // Convert absolute path to relative path
-    const relativePath = filePath.startsWith(projectDir)
-        ? filePath.substring(projectDir.length + 1)
-        : filePath;
+    const relativePath = toProjectRelativeGlobPath(filePath, projectDir);
 
-    return patterns.some(pattern => minimatch(relativePath, pattern, { dot: true }));
+    return patterns.some(pattern => minimatch(relativePath, normalizeGlobPath(pattern), { dot: true }));
 }
 
 /**
@@ -145,11 +170,23 @@ function isExcluded(filePath: string, exclusions: string[] | undefined, projectD
         return false;
     }
 
-    const relativePath = filePath.startsWith(projectDir)
-        ? filePath.substring(projectDir.length + 1)
-        : filePath;
+    const relativePath = toProjectRelativeGlobPath(filePath, projectDir);
 
-    return exclusions.some(pattern => minimatch(relativePath, pattern, { dot: true }));
+    return exclusions.some(pattern => minimatch(relativePath, normalizeGlobPath(pattern), { dot: true }));
+}
+
+function toProjectRelativeGlobPath(filePath: string, projectDir: string): string {
+    const normalizedFile = normalizeGlobPath(filePath);
+    const normalizedProject = normalizeGlobPath(projectDir).replace(/\/+$/, '');
+    const projectPrefix = `${normalizedProject}/`;
+
+    return normalizedFile.startsWith(projectPrefix)
+        ? normalizedFile.slice(projectPrefix.length)
+        : normalizedFile;
+}
+
+function normalizeGlobPath(value: string): string {
+    return value.replace(/\\/g, '/');
 }
 
 /**
@@ -183,7 +220,7 @@ function checkFileTriggers(
     projectDir: string,
     rules: SkillRules
 ): MatchedSkill[] {
-    const editedFiles = readEditedFiles(sessionId);
+    const editedFiles = readEditedFiles(sessionId, projectDir);
 
     if (editedFiles.length === 0) {
         return [];

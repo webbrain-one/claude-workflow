@@ -5,6 +5,7 @@
 
 import path from 'path';
 import fs from 'fs-extra';
+import { fileURLToPath } from 'url';
 import { ParsedClaudeMd } from '../types/claude-md.js';
 
 // 预设标记常量
@@ -34,7 +35,7 @@ export async function loadTemplate(): Promise<string> {
  */
 function getTemplatePath(): string {
   // 使用 fileURLToPath 处理 Windows 路径
-  const currentFile = new URL(import.meta.url).pathname;
+  const currentFile = fileURLToPath(import.meta.url);
   const currentDir = path.dirname(currentFile);
 
   // 尝试多个可能的路径

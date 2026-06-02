@@ -7,10 +7,16 @@ import chalk from 'chalk';
 import ora from 'ora';
 import path from 'path';
 import fs from 'fs-extra';
+import { fileURLToPath } from 'url';
 import { CLIHelper } from '../utils/cli-helper.js';
 import { logger } from '../../utils/logger.js';
 import { parseFrontmatter } from '../../utils/fs.js';
 import { getSkillsPath, getHooksPath } from '../../utils/paths.js';
+import {
+  getPlatformHookCommands,
+  isBuiltinPostToolUseCommand,
+  isBuiltinSkillActivationCommand,
+} from '../../utils/hook-commands.js';
 
 export const updateCommand = new Command('update')
   .description('Update Claude Workflow')
@@ -108,7 +114,7 @@ async function updateBuiltinSkills(options: { force: boolean }) {
       throw new Error('Cannot determine home directory');
     }
 
-    const globalSkillsDir = path.join(homeDir, '.claude-workflow/skills');
+    const globalSkillsDir = path.join(homeDir, '.claude-workflow', 'skills');
     const workflowRoot = getWorkflowRoot();
     const sourceSkillsDir = getSkillsPath(workflowRoot);
 
@@ -342,7 +348,9 @@ async function updateHooks() {
     const builtinHooks = [
       'skill-activation-prompt.ts',
       'skill-activation-prompt.sh',
+      'post-tool-use-tracker.ts',
       'post-tool-use-tracker.sh',
+      'run-hook.cjs',
     ];
 
     for (const hookFile of builtinHooks) {
@@ -368,8 +376,37 @@ async function refreshConfig() {
   const spinner = ora('Refreshing configuration...').start();
 
   try {
-    // Configuration refresh logic (if needed)
-    // For now, just a placeholder
+    const settingsPath = path.join(process.cwd(), '.claude', 'settings.json');
+    if (!(await fs.pathExists(settingsPath))) {
+      spinner.succeed('Configuration refreshed');
+      return;
+    }
+
+    const config = await fs.readJson(settingsPath);
+    const hookCommands = getPlatformHookCommands();
+    let changed = false;
+
+    for (const entry of config.hooks?.UserPromptSubmit || []) {
+      for (const hook of entry.hooks || []) {
+        if (isBuiltinSkillActivationCommand(hook.command) && hook.command !== hookCommands.skillActivation) {
+          hook.command = hookCommands.skillActivation;
+          changed = true;
+        }
+      }
+    }
+
+    for (const entry of config.hooks?.PostToolUse || []) {
+      for (const hook of entry.hooks || []) {
+        if (isBuiltinPostToolUseCommand(hook.command) && hook.command !== hookCommands.postToolUseTracker) {
+          hook.command = hookCommands.postToolUseTracker;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      await fs.writeJson(settingsPath, config, { spaces: 2 });
+    }
 
     spinner.succeed('Configuration refreshed');
   } catch (error) {
@@ -385,7 +422,7 @@ function getWorkflowRoot(): string {
   try {
     // From current module path, infer CW source root
     // After bundling: dist/cli/index.mjs -> go up to project root
-    const cliPath = new URL(import.meta.url).pathname;
+    const cliPath = fileURLToPath(import.meta.url);
     const workflowRoot = path.resolve(path.dirname(cliPath), '../../');
 
     // Verify that resources directory exists

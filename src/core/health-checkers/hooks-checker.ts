@@ -24,23 +24,10 @@ export class HooksChecker implements IHealthChecker {
   priority = 1 as const; // P1
   description = '检查 Hooks 系统完整性';
 
-  // Required hook files
-  private readonly REQUIRED_HOOKS = [
-    {
-      name: 'skill-activation-prompt.ts',
-      description: '技能激活 Hook（TypeScript）',
-      type: 'typescript',
-    },
-    {
-      name: 'post-tool-use-tracker.sh',
-      description: '工具使用追踪 Hook（Shell）',
-      type: 'shell',
-    },
-  ];
-
   async check(context: CheckContext): Promise<CheckResult[]> {
     const results: CheckResult[] = [];
     const hooksDir = path.join(context.claudeDir, 'hooks');
+    const requiredHooks = this.getRequiredHooks();
 
     // Check if hooks directory exists
     const dirExists = await fs.pathExists(hooksDir);
@@ -59,8 +46,8 @@ export class HooksChecker implements IHealthChecker {
     }
 
     // Check each required hook file
-    for (const hook of this.REQUIRED_HOOKS) {
-      const hookResults = await this.checkHookFile(hooksDir, hook, context);
+    for (const hook of requiredHooks) {
+      const hookResults = await this.checkHookFile(hooksDir, hook);
       results.push(...hookResults);
     }
 
@@ -86,7 +73,7 @@ export class HooksChecker implements IHealthChecker {
         category: this.category,
         level: CheckLevel.Success,
         title: 'Hooks 系统正常',
-        message: `检查了 ${this.REQUIRED_HOOKS.length} 个必需 hook，全部正常`,
+        message: `检查了 ${requiredHooks.length} 个必需 hook，全部正常`,
       });
     }
 
@@ -98,8 +85,7 @@ export class HooksChecker implements IHealthChecker {
    */
   private async checkHookFile(
     hooksDir: string,
-    hook: { name: string; description: string; type: string },
-    context: CheckContext
+    hook: { name: string; description: string; type: 'typescript' | 'javascript' | 'shell' }
   ): Promise<CheckResult[]> {
     const results: CheckResult[] = [];
     const hookPath = path.join(hooksDir, hook.name);
@@ -231,12 +217,12 @@ export class HooksChecker implements IHealthChecker {
 
     try {
       const entries = await fs.readdir(hooksDir, { withFileTypes: true });
-      const requiredNames = new Set(this.REQUIRED_HOOKS.map(h => h.name));
+      const requiredNames = new Set(this.getBuiltinHookNames());
 
       for (const entry of entries) {
         if (entry.isFile() && !requiredNames.has(entry.name)) {
-          // Only include .ts, .js, .sh files
-          if (entry.name.match(/\.(ts|js|sh)$/)) {
+          // Only include hook-like source/script files
+          if (entry.name.match(/\.(ts|js|cjs|mjs|sh)$/)) {
             additionalHooks.push(entry.name);
           }
         }
@@ -246,5 +232,59 @@ export class HooksChecker implements IHealthChecker {
     }
 
     return additionalHooks;
+  }
+
+  private getRequiredHooks(): Array<{
+    name: string;
+    description: string;
+    type: 'typescript' | 'javascript' | 'shell';
+  }> {
+    const shared = [
+      {
+        name: 'skill-activation-prompt.ts',
+        description: '技能激活 Hook（TypeScript）',
+        type: 'typescript' as const,
+      },
+    ];
+
+    if (process.platform === 'win32') {
+      return [
+        ...shared,
+        {
+          name: 'post-tool-use-tracker.ts',
+          description: '工具使用追踪 Hook（TypeScript）',
+          type: 'typescript',
+        },
+        {
+          name: 'run-hook.cjs',
+          description: 'Windows Hook 启动器（Node.js）',
+          type: 'javascript',
+        },
+      ];
+    }
+
+    return [
+      ...shared,
+      {
+        name: 'skill-activation-prompt.sh',
+        description: '技能激活 Hook（Shell）',
+        type: 'shell',
+      },
+      {
+        name: 'post-tool-use-tracker.sh',
+        description: '工具使用追踪 Hook（Shell）',
+        type: 'shell',
+      },
+    ];
+  }
+
+  private getBuiltinHookNames(): string[] {
+    return [
+      'skill-activation-prompt.ts',
+      'skill-activation-prompt.sh',
+      'post-tool-use-tracker.ts',
+      'post-tool-use-tracker.sh',
+      'run-hook.cjs',
+    ];
   }
 }

@@ -8,9 +8,11 @@ import chalk from 'chalk';
 import ora from 'ora';
 import path from 'path';
 import fs from 'fs-extra';
+import { fileURLToPath } from 'url';
 import { logger } from '../../utils/logger.js';
 import { detectProject } from '../utils/detect.js';
 import { parseFrontmatter } from '../../utils/fs.js';
+import { getPlatformHookCommands } from '../../utils/hook-commands.js';
 import {
   loadTemplate,
   parseClaudeMd,
@@ -210,12 +212,12 @@ export const initCommand = new Command('init')
       // Get workflowRoot path early (needed for global skills initialization)
       // After bundling, the CLI is at dist/cli/index.mjs
       // We need to go up to the project root: ../../ from dist/cli/
-      const cliPath = new URL(import.meta.url).pathname;
+      const cliPath = fileURLToPath(import.meta.url);
       const workflowRoot = path.resolve(path.dirname(cliPath), '../../');
 
       // Initialize global skills directory if it doesn't exist
       const homeDir = process.env.HOME || process.env.USERPROFILE || '';
-      const globalSkillsDir = path.join(homeDir, '.claude-workflow/skills');
+      const globalSkillsDir = path.join(homeDir, '.claude-workflow', 'skills');
 
       if (!await fs.pathExists(globalSkillsDir)) {
         installSpinner.text = 'Initializing global skills directory...';
@@ -379,6 +381,7 @@ export const initCommand = new Command('init')
       }
 
       installSpinner.text = 'Creating configuration...';
+      const hookCommands = getPlatformHookCommands();
 
       // Create config
       const config = {
@@ -401,7 +404,7 @@ export const initCommand = new Command('init')
               hooks: [
                 {
                   type: 'command',
-                  command: '.claude/hooks/skill-activation-prompt.sh',
+                  command: hookCommands.skillActivation,
                 },
               ],
             },
@@ -412,7 +415,7 @@ export const initCommand = new Command('init')
               hooks: [
                 {
                   type: 'command',
-                  command: '.claude/hooks/post-tool-use-tracker.sh',
+                  command: hookCommands.postToolUseTracker,
                 },
               ],
             },

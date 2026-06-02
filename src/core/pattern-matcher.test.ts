@@ -244,6 +244,12 @@ describe('PatternMatcher', () => {
       expect(matcher.match('file_with_underscores.js', '*_with_*.js').matched).toBe(true);
     });
 
+    it('should normalize Windows path separators for glob matching', () => {
+      const result = matcher.match('src\\components\\Button.tsx', 'src/**/*.tsx');
+      expect(result.matched).toBe(true);
+      expect(result.filePath).toBe('src\\components\\Button.tsx');
+    });
+
     it('should handle very long file paths', () => {
       const longPath = 'a/'.repeat(100) + 'file.js';
       const result = matcher.match(longPath, '**/file.js');

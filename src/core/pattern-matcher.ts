@@ -58,7 +58,7 @@ export class PatternMatcher {
 
     try {
       const compiledPattern = this.getCompiledPattern(pattern, effectiveOptions);
-      const matched = compiledPattern.matcher(filePath);
+      const matched = compiledPattern.matcher(this.normalizePathForGlob(filePath));
       const matchTime = performance.now() - startTime;
 
       return {
@@ -130,7 +130,7 @@ export class PatternMatcher {
    */
   filter(filePaths: string[], pattern: string, options?: PatternMatcherOptions): string[] {
     const compiledPattern = this.getCompiledPattern(pattern, { ...this.options, ...options });
-    return filePaths.filter(filePath => compiledPattern.matcher(filePath));
+    return filePaths.filter(filePath => compiledPattern.matcher(this.normalizePathForGlob(filePath)));
   }
 
   /**
@@ -252,7 +252,7 @@ export class PatternMatcher {
   getCacheStats(): { size: number; patterns: string[] } {
     return {
       size: this.patternCache.size,
-      patterns: Array.from(this.patternCache.keys()).map(key => key.split(':')[0])
+      patterns: Array.from(this.patternCache.values()).map(entry => entry.pattern)
     };
   }
 
@@ -277,6 +277,10 @@ export class PatternMatcher {
    */
   static escape(str: string): string {
     return str.replace(/[*?[\]{}()!]/g, '\\$&');
+  }
+
+  private normalizePathForGlob(filePath: string): string {
+    return filePath.replace(/\\/g, '/');
   }
 }
 

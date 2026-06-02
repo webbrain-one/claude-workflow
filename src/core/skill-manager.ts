@@ -340,7 +340,7 @@ export class SkillManager implements ISkillManager {
     let userExists = false;
     let userPath: string | undefined;
     if (homeDir) {
-      userPath = path.join(homeDir, '.claude/skills', name, 'SKILL.md');
+      userPath = path.join(homeDir, '.claude', 'skills', name, 'SKILL.md');
       userExists = await fileExists(userPath);
     }
 
@@ -356,7 +356,7 @@ export class SkillManager implements ISkillManager {
         globalExists = true;
         const source = loader.getSource();
         // Map user loader source to undefined (it's handled separately)
-        if (source === 'universal' && loaderPath.includes('/.claude/skills/')) {
+        if (source === 'universal' && isUserSkillPath(loaderPath)) {
           // This is the user loader, skip it
           continue;
         }
@@ -463,6 +463,10 @@ export class SkillManager implements ISkillManager {
 
     return totalSize;
   }
+}
+
+function isUserSkillPath(skillPath: string): boolean {
+  return skillPath.includes('/.claude/skills/') || skillPath.includes('\\.claude\\skills\\');
 }
 
 /**
